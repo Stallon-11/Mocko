@@ -1,12 +1,10 @@
-import io
-import base64
+import requests
 import toons
-import soundfile as sf
 from transformers import AutoTokenizer, Mistral3ForConditionalGeneration
-from qwen_tts import Qwen3TTSModel
 
 from src.mistral_3_3b import query_model
-from src.qwen3_tts import generate_voice
+
+TTS_WORKER_URL = "http://127.0.0.1:8001"
 
 
 def _strip_prefix(text: str, prefixes: tuple[str, ...]) -> str:
@@ -75,27 +73,26 @@ def generate_response(
         max_new_tokens=150,
         return_raw=True,
     )
-    # Collapse newlines into spaces so TTS reads smoothly without awkward breaks
     collapsed = " ".join(line.strip() for line in llm_response.splitlines() if line.strip())
     return _strip_prefix(collapsed, ("Spoken Feedback:", "Feedback:"))
 
 
 def generate_tts(
     text: str,
-    tts_model: Qwen3TTSModel,
+    tts_worker_url: str = TTS_WORKER_URL,
 ) -> tuple[str, int]:
-    wav, sampling_rate = generate_voice(
-        model=tts_model,
-        text=text,
-        instruct=(
-            "Speak in a calm, professional, and encouraging tone, like an experienced "
-            "interview coach. Use a steady, moderate pace with clear articulation and "
-            "natural pauses between sentences."
-        ),
+    resp = requests.post(
+        f"{tts_worker_url}/synthesize",
+        json={
+            "text": text,
+            "instruct": (
+                "Speak in a calm, professional, and encouraging tone, like an experienced "
+                "interview coach. Use a steady, moderate pace with clear articulation and "
+                "natural pauses between sentences."
+            ),
+        },
+        timeout=60,
     )
-
-    buf = io.BytesIO()
-    sf.write(buf, wav, sampling_rate, format="WAV")
-    audio_b64 = base64.b64encode(buf.getvalue()).decode("ascii")
-
-    return audio_b64, int(sampling_rate)
+    resp.raise_for_status()
+    data = resp.json()
+    return data["audio_wav_base64"], int(data["sample_rate"])
