@@ -1,17 +1,20 @@
-# Imports
-import torch
+from pathlib import Path
+
 import numpy as np
 import soundfile as sf
-from pathlib import Path
+import torch
 from qwen_tts import Qwen3TTSModel
 
 
-
-def get_tts_model(model_id: str, device: str = "cuda:1") -> Qwen3TTSModel:
+def get_tts_model(
+    model_id: str,
+    device: str = "cuda:1",
+    dtype: torch.dtype = torch.float32,
+) -> Qwen3TTSModel:
     return Qwen3TTSModel.from_pretrained(
         model_id,
         device_map=device,
-        dtype=torch.float16,
+        dtype=dtype,
     )
 
 
@@ -22,7 +25,6 @@ def generate_voice(
     language: str = "English",
     speaker: str = "Ryan",
 ) -> tuple[np.ndarray, int]:
-    
     wavs, sample_rate = model.generate_custom_voice(
         text=text,
         language=language,
@@ -37,10 +39,9 @@ def save_sound_file(
     wav: np.ndarray,
     sample_rate: int,
 ) -> bool:
-    
     path = Path(file_path)
     path.parent.mkdir(parents=True, exist_ok=True)
 
-    sf.write(path, wav, sample_rate) # Saves the audio file in the file dir
+    sf.write(path, wav, sample_rate)
 
     return path.exists()
