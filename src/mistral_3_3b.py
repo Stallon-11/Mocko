@@ -28,6 +28,30 @@ def _has_fp8_quantization(model_directory: str) -> bool:
     return "quantization_config" in cfg
 
 
+def _sanitize_tokenizer_config_for_v4(model_directory: str) -> None:
+    """Ensure tokenizer_config.json is compatible with transformers 4.57.x."""
+    tok_cfg_path = os.path.join(model_directory, "tokenizer_config.json")
+    if not os.path.exists(tok_cfg_path):
+        return
+
+    with open(tok_cfg_path, "r", encoding="utf-8") as f:
+        tok_cfg = json.load(f)
+
+    modified = False
+    extra_special = tok_cfg.get("extra_special_tokens")
+    if isinstance(extra_special, list):
+        tok_cfg["extra_special_tokens"] = {token: token for token in extra_special}
+        modified = True
+
+    if tok_cfg.get("tokenizer_class") == "TokenizersBackend":
+        tok_cfg["tokenizer_class"] = "PreTrainedTokenizerFast"
+        modified = True
+
+    if modified:
+        with open(tok_cfg_path, "w", encoding="utf-8") as f:
+            json.dump(tok_cfg, f, indent=2, ensure_ascii=False)
+
+
 def load_model(
     model_directory: str,
     device: str,
@@ -36,6 +60,8 @@ def load_model(
     """Load a local Ministral 3 3B model and tokenizer onto the target device."""
     if not os.path.isdir(model_directory):
         raise FileNotFoundError(f"Model directory not found: {model_directory}")
+
+    _sanitize_tokenizer_config_for_v4(model_directory)
 
     try:
         tokenizer = AutoTokenizer.from_pretrained(
