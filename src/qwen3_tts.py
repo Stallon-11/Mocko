@@ -7,10 +7,10 @@ from qwen_tts import Qwen3TTSModel
 from src.config import Config
 
 
-def get_tts_model(model_id: str) -> Qwen3TTSModel:
+def get_tts_model(model_id: str, device: str = "cuda:1") -> Qwen3TTSModel:
     return Qwen3TTSModel.from_pretrained(
         model_id,
-        device_map="cuda:0",
+        device_map=device,
         dtype=torch.float16,
     )
 
