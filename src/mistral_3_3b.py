@@ -3,14 +3,19 @@ import os
 from typing import List, Tuple
 
 import torch
-from transformers import AutoTokenizer, Mistral3ForConditionalGeneration
+from transformers import (
+    AutoTokenizer,
+    Mistral3ForConditionalGeneration,
+    PreTrainedTokenizerBase,
+    PreTrainedTokenizerFast,
+)
 
 try:
     from transformers import FineGrainedFP8Config
 except ImportError:
     FineGrainedFP8Config = None
 
-GpuWorker = Tuple[AutoTokenizer, Mistral3ForConditionalGeneration]
+GpuWorker = Tuple[PreTrainedTokenizerBase, Mistral3ForConditionalGeneration]
 
 
 def _has_fp8_quantization(model_directory: str) -> bool:
@@ -32,11 +37,21 @@ def load_model(
     if not os.path.isdir(model_directory):
         raise FileNotFoundError(f"Model directory not found: {model_directory}")
 
-    tokenizer = AutoTokenizer.from_pretrained(
-        model_directory,
-        local_files_only=True,
-        fix_mistral_regex=True,
-    )
+    try:
+        tokenizer = AutoTokenizer.from_pretrained(
+            model_directory,
+            local_files_only=True,
+            fix_mistral_regex=True,
+        )
+    except ValueError as exc:
+        if "TokenizersBackend" not in str(exc):
+            raise
+        tokenizer = PreTrainedTokenizerFast.from_pretrained(
+            model_directory,
+            local_files_only=True,
+            fix_mistral_regex=True,
+        )
+
     if tokenizer.pad_token_id is None and tokenizer.eos_token_id is not None:
         tokenizer.pad_token_id = tokenizer.eos_token_id
 
@@ -74,7 +89,7 @@ def get_gpu_workers(
 
     if n_gpu_workers == 2:
         dual_gpu = True
-    
+
     model_directory = model_directory_list[0]
 
     for i in range(n_gpu_workers):
@@ -88,7 +103,7 @@ def get_gpu_workers(
 
 
 def query_model(
-    tokenizer: AutoTokenizer,
+    tokenizer: PreTrainedTokenizerBase,
     model: Mistral3ForConditionalGeneration,
     prompt: str,
     max_new_tokens: int = 32,
@@ -123,7 +138,6 @@ def query_model(
     generated_tokens = outputs[0][input_len:]
     answer = tokenizer.decode(generated_tokens, skip_special_tokens=True).strip()
 
-    
     if return_raw:
         return answer
 
