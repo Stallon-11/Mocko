@@ -1,6 +1,6 @@
 import json
 import os
-from typing import List, Tuple
+from typing import Tuple
 
 import torch
 from transformers import AutoTokenizer, Mistral3ForConditionalGeneration
@@ -53,6 +53,7 @@ def load_model(
         model_directory,
         **load_kwargs,
     )
+    model = model.to(dtype=dtype)
     if hasattr(model, "tie_weights"):
         model.tie_weights()
     if getattr(model, "generation_config", None) is not None:
