@@ -1,6 +1,7 @@
 from src.config import ServerConfig
 from src.functions import stage_model_to_local_disk
 
+import os
 import uvicorn
 from fastapi import FastAPI
 from src.api import app
@@ -25,7 +26,8 @@ def start_server(app: FastAPI):
 
 def main() -> None:
     config = ServerConfig()
-    ngrok.set_auth_token("YOUR_NGROK_AUTH_TOKEN")
+    token = os.getenv("NGROK_AUTHTOKEN")
+    ngrok.set_auth_token(token)
 
     # Stage LLM model files to working dir
     mistral_3_3b_model_dir = stage_model_to_local_disk(
