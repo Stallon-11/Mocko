@@ -63,7 +63,7 @@ def server_status(api_url: str) -> bool:
 
 
 def main() -> None:
-    api_url = os.getenv("MOCKO_API_URL", "https://your-ngrok-id.ngrok-free.app")
+    api_url = os.getenv("MOCKO_API_URL", "https://reviver-jawless-erasure.ngrok-free.dev")
 
     job_info = {
         "role": "Backend Python Engineer",
