@@ -33,7 +33,7 @@ def generate_interview_question(request: Request, payload: GenerateQuestion):
     question = generate_question(
         tokenizer=tokenizer,
         llm_model=llm_model,
-        subject=payload.subject_field
+        job=payload.job
     )
 
     audio_b64, sample_rate = generate_tts(
@@ -64,7 +64,8 @@ def generate_interview_response(request: Request, payload: GenerateResponse):
         tokenizer=tokenizer,
         llm_model=llm_model,
         question=question,
-        user_response=user_reponse
+        user_response=user_reponse,
+        job=payload.job
     )
 
     audio_b64, sample_rate = generate_tts(
