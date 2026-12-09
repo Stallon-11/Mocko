@@ -48,8 +48,7 @@ def start_server(app: FastAPI) -> None:
 def main() -> None:
     config = ServerConfig()
     token = os.getenv("NGROK_AUTHTOKEN")
-    if token and token != "YOUR_NGROK_AUTHTOKEN":
-        ngrok.set_auth_token(token)
+    ngrok.set_auth_token(token)
 
     tts_proc = _start_tts_worker()
     try:
