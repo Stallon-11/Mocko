@@ -1,22 +1,28 @@
-from src.mistral_3_3b import query_model
-from transformers import AutoTokenizer, Mistral3ForConditionalGeneration
-
-# TTS
 import io
-import toons
 import base64
+import toons
 import soundfile as sf
+from transformers import AutoTokenizer, Mistral3ForConditionalGeneration
 from qwen_tts import Qwen3TTSModel
+
+from src.mistral_3_3b import query_model
 from src.qwen3_tts import generate_voice
 
+
+def _strip_prefix(text: str, prefixes: tuple[str, ...]) -> str:
+    cleaned = text.strip().strip('"').strip()
+    for prefix in prefixes:
+        if cleaned.lower().startswith(prefix.lower()):
+            cleaned = cleaned[len(prefix):].strip().strip('"').strip()
+    return cleaned
+
+
 def generate_question(
-        tokenizer: AutoTokenizer,
-        llm_model: Mistral3ForConditionalGeneration,
-        job: dict
-        ) -> str:
-    # 1. Query LLM To Generate Question
+    tokenizer: AutoTokenizer,
+    llm_model: Mistral3ForConditionalGeneration,
+    job: dict,
+) -> str:
     job_str = toons.dumps(job)
-    
     prompt = (
         f"You are a professional job interviewer. Based on the job details below, "
         f"ask one concise, relevant interview question.\n\n"
@@ -33,21 +39,20 @@ def generate_question(
         model=llm_model,
         prompt=prompt,
         max_new_tokens=48,
-        return_raw=False
+        return_raw=True,
     )
+    first_line = next((line.strip() for line in llm_response.splitlines() if line.strip()), "")
+    return _strip_prefix(first_line, ("Question:", "Interview Question:"))
 
-    return llm_response.strip().strip('"')
 
 def generate_response(
-        tokenizer: AutoTokenizer,
-        llm_model: Mistral3ForConditionalGeneration,
-        job: dict,
-        question: str,
-        user_response: str
-        ) -> str:
-    # 1. Query LLM To Generate Question
+    tokenizer: AutoTokenizer,
+    llm_model: Mistral3ForConditionalGeneration,
+    job: dict,
+    question: str,
+    user_response: str,
+) -> str:
     job_str = toons.dumps(job)
-
     prompt = (
         f"You are a supportive, expert interview coach helping a candidate practice. "
         f"Evaluate their answer to the interview question based on the job details below.\n\n"
@@ -62,21 +67,23 @@ def generate_response(
         f"Candidate's Answer: {user_response}\n\n"
         f"Spoken Feedback:"
     )
-    
+
     llm_response = query_model(
         tokenizer=tokenizer,
         model=llm_model,
         prompt=prompt,
         max_new_tokens=150,
-        return_raw=False
+        return_raw=True,
     )
-    return llm_response
+    # Collapse newlines into spaces so TTS reads smoothly without awkward breaks
+    collapsed = " ".join(line.strip() for line in llm_response.splitlines() if line.strip())
+    return _strip_prefix(collapsed, ("Spoken Feedback:", "Feedback:"))
+
 
 def generate_tts(
-        text: str,
-        tts_model: Qwen3TTSModel,
-        ) -> tuple[str, int]:
-    # Generate Voice Audio
+    text: str,
+    tts_model: Qwen3TTSModel,
+) -> tuple[str, int]:
     wav, sampling_rate = generate_voice(
         model=tts_model,
         text=text,
@@ -85,10 +92,10 @@ def generate_tts(
             "interview coach. Use a steady, moderate pace with clear articulation and "
             "natural pauses between sentences."
         ),
-        )
+    )
 
     buf = io.BytesIO()
     sf.write(buf, wav, sampling_rate, format="WAV")
     audio_b64 = base64.b64encode(buf.getvalue()).decode("ascii")
-    
+
     return audio_b64, int(sampling_rate)
