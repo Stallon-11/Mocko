@@ -3,19 +3,14 @@ import os
 from typing import List, Tuple
 
 import torch
-from transformers import (
-    AutoTokenizer,
-    Mistral3ForConditionalGeneration,
-    PreTrainedTokenizerBase,
-    PreTrainedTokenizerFast,
-)
+from transformers import AutoTokenizer, Mistral3ForConditionalGeneration
 
 try:
     from transformers import FineGrainedFP8Config
 except ImportError:
     FineGrainedFP8Config = None
 
-GpuWorker = Tuple[PreTrainedTokenizerBase, Mistral3ForConditionalGeneration]
+GpuWorker = Tuple[AutoTokenizer, Mistral3ForConditionalGeneration]
 
 
 def _has_fp8_quantization(model_directory: str) -> bool:
@@ -28,30 +23,6 @@ def _has_fp8_quantization(model_directory: str) -> bool:
     return "quantization_config" in cfg
 
 
-def _sanitize_tokenizer_config_for_v4(model_directory: str) -> None:
-    """Ensure tokenizer_config.json is compatible with transformers 4.57.x."""
-    tok_cfg_path = os.path.join(model_directory, "tokenizer_config.json")
-    if not os.path.exists(tok_cfg_path):
-        return
-
-    with open(tok_cfg_path, "r", encoding="utf-8") as f:
-        tok_cfg = json.load(f)
-
-    modified = False
-    extra_special = tok_cfg.get("extra_special_tokens")
-    if isinstance(extra_special, list):
-        tok_cfg["extra_special_tokens"] = {token: token for token in extra_special}
-        modified = True
-
-    if tok_cfg.get("tokenizer_class") == "TokenizersBackend":
-        tok_cfg["tokenizer_class"] = "PreTrainedTokenizerFast"
-        modified = True
-
-    if modified:
-        with open(tok_cfg_path, "w", encoding="utf-8") as f:
-            json.dump(tok_cfg, f, indent=2, ensure_ascii=False)
-
-
 def load_model(
     model_directory: str,
     device: str,
@@ -61,23 +32,11 @@ def load_model(
     if not os.path.isdir(model_directory):
         raise FileNotFoundError(f"Model directory not found: {model_directory}")
 
-    _sanitize_tokenizer_config_for_v4(model_directory)
-
-    try:
-        tokenizer = AutoTokenizer.from_pretrained(
-            model_directory,
-            local_files_only=True,
-            fix_mistral_regex=True,
-        )
-    except ValueError as exc:
-        if "TokenizersBackend" not in str(exc):
-            raise
-        tokenizer = PreTrainedTokenizerFast.from_pretrained(
-            model_directory,
-            local_files_only=True,
-            fix_mistral_regex=True,
-        )
-
+    tokenizer = AutoTokenizer.from_pretrained(
+        model_directory,
+        local_files_only=True,
+        fix_mistral_regex=True,
+    )
     if tokenizer.pad_token_id is None and tokenizer.eos_token_id is not None:
         tokenizer.pad_token_id = tokenizer.eos_token_id
 
@@ -94,8 +53,6 @@ def load_model(
         model_directory,
         **load_kwargs,
     )
-    # Keep all layers aligned to the requested dtype and target device
-    model = model.to(device=device, dtype=dtype)
     if hasattr(model, "tie_weights"):
         model.tie_weights()
     if getattr(model, "generation_config", None) is not None:
@@ -104,32 +61,8 @@ def load_model(
     return tokenizer, model
 
 
-def get_gpu_workers(
-    model_directory_list: List[str],
-    dtype: torch.dtype = torch.float16,
-) -> List[GpuWorker]:
-    """Instantiate one model and tokenizer replica per available CUDA device."""
-    gpu_workers: List[GpuWorker] = []
-    n_gpu_workers = torch.cuda.device_count()
-    dual_gpu = False
-
-    if n_gpu_workers == 2:
-        dual_gpu = True
-
-    model_directory = model_directory_list[0]
-
-    for i in range(n_gpu_workers):
-        tokenizer, model = load_model(model_directory, f"cuda:{i}", dtype=dtype)
-        gpu_workers.append((tokenizer, model))
-
-        if dual_gpu and len(model_directory_list) > 1:
-            model_directory = model_directory_list[1]
-
-    return gpu_workers
-
-
 def query_model(
-    tokenizer: PreTrainedTokenizerBase,
+    tokenizer: AutoTokenizer,
     model: Mistral3ForConditionalGeneration,
     prompt: str,
     max_new_tokens: int = 32,
