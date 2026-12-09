@@ -1,10 +1,10 @@
-from pathlib import Path
+# Imports
+import torch
 import numpy as np
 import soundfile as sf
-import torch
+from pathlib import Path
 from qwen_tts import Qwen3TTSModel
 
-from src.config import Config
 
 
 def get_tts_model(model_id: str, device: str = "cuda:1") -> Qwen3TTSModel:
