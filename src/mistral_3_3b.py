@@ -128,7 +128,7 @@ def query_model(
         return answer
 
     first_line = next((line.strip() for line in answer.splitlines() if line.strip()), "")
-    for prefix in ("Answer:", "Final Answer:", "The answer is "):
+    for prefix in ("Answer:", "Final Answer:", "The answer is ", "Question:"):
         if first_line.lower().startswith(prefix.lower()):
             first_line = first_line[len(prefix):].strip()
     return first_line.rstrip(".")
