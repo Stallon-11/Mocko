@@ -1,3 +1,9 @@
+fastapi
+numpy
+pydantic
+pyngrok
 qwen-tts
 soundfile
 torch
+transformers
+uvicorn
