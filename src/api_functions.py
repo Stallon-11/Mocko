@@ -59,7 +59,7 @@ def generate_response(
         f"- Briefly highlight one specific thing they did well, then give one clear, actionable tip to improve.\n"
         f"- Do NOT ask a follow-up question.\n"
         f"- Do NOT use bullet points, numbered lists, markdown, or labels (this will be read aloud by text-to-speech).\n"
-        f"- Keep your feedback concise (3 to 4 sentences max).\n\n"
+        f"- Keep your feedback concise: 2 to 3 short sentences (under 55 words).\n\n"
         f"Job Details:\n{job_str}\n\n"
         f"Question Asked: {question}\n"
         f"Candidate's Answer: {user_response}\n\n"
@@ -70,7 +70,7 @@ def generate_response(
         tokenizer=tokenizer,
         model=llm_model,
         prompt=prompt,
-        max_new_tokens=150,
+        max_new_tokens=95,
         return_raw=True,
     )
     collapsed = " ".join(line.strip() for line in llm_response.splitlines() if line.strip())
@@ -91,7 +91,7 @@ def generate_tts(
                 "natural pauses between sentences."
             ),
         },
-        timeout=60,
+        timeout=300,
     )
     resp.raise_for_status()
     data = resp.json()
