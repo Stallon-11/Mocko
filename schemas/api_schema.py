@@ -1,8 +1,9 @@
 from pydantic import BaseModel
 
 class GenerateQuestion(BaseModel):
-    subject_field: str
+    job: dict
 
 class GenerateResponse(BaseModel):
+    job: dict
     question: str
     user_response: str
