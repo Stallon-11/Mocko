@@ -2,7 +2,7 @@ fastapi
 numpy
 pydantic
 pyngrok
-qwen-tts
+#qwen-tts
 soundfile
 torch
 transformers
