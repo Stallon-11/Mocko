@@ -1,21 +1,42 @@
-from src.config import ServerConfig
-from src.functions import stage_model_to_local_disk
-
 import os
+import subprocess
+import time
+
+import requests
 import uvicorn
 from fastapi import FastAPI
-from src.api import app
 from pyngrok import ngrok
 
+from src.api import app
+from src.config import ServerConfig
+from src.functions import stage_model_to_local_disk
 from src.mistral_3_3b import load_model
-from src.qwen3_tts import get_tts_model
 
 
-def start_server(app: FastAPI):
-    public_url = ngrok.connect(8000)
-    print("API URL:", public_url)
+def _start_tts_worker(venv_python: str = "/tmp/tts_venv/bin/python", port: int = 8001) -> subprocess.Popen:
+    proc = subprocess.Popen([venv_python, "-m", "scripts.tts_worker"])
+    health_url = f"http://127.0.0.1:{port}/health"
 
-    # Start the API server
+    for _ in range(120):
+        if proc.poll() is not None:
+            raise RuntimeError("TTS worker exited unexpectedly during startup.")
+        try:
+            r = requests.get(health_url, timeout=2)
+            if r.ok and r.json().get("tts_loaded"):
+                print("[TTS] Worker ready on", health_url)
+                return proc
+        except requests.RequestException:
+            pass
+        time.sleep(1)
+
+    proc.terminate()
+    raise TimeoutError("Timed out waiting for TTS worker to load Qwen3-TTS.")
+
+
+def start_server(app: FastAPI) -> None:
+    tunnel = ngrok.connect(8000)
+    print("API URL:", tunnel.public_url)
+
     uvicorn.run(
         app,
         host="0.0.0.0",
@@ -27,33 +48,30 @@ def start_server(app: FastAPI):
 def main() -> None:
     config = ServerConfig()
     token = os.getenv("NGROK_AUTHTOKEN")
-    ngrok.set_auth_token(token)
+    if token and token != "YOUR_NGROK_AUTHTOKEN":
+        ngrok.set_auth_token(token)
 
-    # Stage LLM model files to working dir
-    mistral_3_3b_model_dir = stage_model_to_local_disk(
-        source_dir=config.mistral_3_3b_instruct_directory,
-        target_dir=config.local_fast_instruct_model_directory,
-    )
+    tts_proc = _start_tts_worker()
+    try:
+        mistral_3_3b_model_dir = stage_model_to_local_disk(
+            source_dir=config.mistral_3_3b_instruct_directory,
+            target_dir=config.local_fast_instruct_model_directory,
+        )
 
-    # Load LLM to GPU
-    tokenizer, llm_model = load_model(
-        model_directory=mistral_3_3b_model_dir,
-        device=config.llm_device,
-    )
+        tokenizer, llm_model = load_model(
+            model_directory=mistral_3_3b_model_dir,
+            device=config.llm_device,
+        )
 
-    # Load TTS Model to GPU
-    tts_model = get_tts_model(
-        model_id=config.tts_model_id,
-        device=config.tts_device
-    )
+        app.state.config = config
+        app.state.tokenizer = tokenizer
+        app.state.llm_model = llm_model
+        app.state.tts_worker_url = "http://127.0.0.1:8001"
 
-    # Attach loaded models/config so routes in src/api.py can access them
-    app.state.config = config
-    app.state.tokenizer = tokenizer
-    app.state.llm_model = llm_model
-    app.state.tts_model = tts_model
+        start_server(app=app)
+    finally:
+        tts_proc.terminate()
 
-    start_server(app=app)
 
 if __name__ == "__main__":
     main()
